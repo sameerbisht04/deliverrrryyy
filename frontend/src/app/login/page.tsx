@@ -6,6 +6,21 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+function getRoleFromSupabaseUser(user: any) {
+  const role =
+    (typeof user.user_metadata?.role === "string" && user.user_metadata.role.toUpperCase()) ||
+    (typeof user.app_metadata?.role === "string" && user.app_metadata.role.toUpperCase()) ||
+    "";
+  if (role === "ADMIN" || role === "PARTNER" || role === "STUDENT") return role;
+  const adminEmailList = (process.env.NEXT_PUBLIC_ADMIN_EMAILS || "")
+    .split(",")
+    .map((email) => email.trim().toLowerCase())
+    .filter(Boolean);
+  const email = (user.email || "").toLowerCase();
+  if (email && adminEmailList.includes(email)) return "ADMIN";
+  return "STUDENT";
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -23,7 +38,17 @@ export default function LoginPage() {
         setError(formatAuthError(signInError.message));
         return;
       }
-      router.push("/");
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      const role = session?.user ? getRoleFromSupabaseUser(session.user) : "STUDENT";
+      if (role === "ADMIN") {
+        router.push("/admin/dashboard");
+      } else if (role === "PARTNER") {
+        router.push("/partner/dashboard");
+      } else {
+        router.push("/student/dashboard");
+      }
       router.refresh();
     } catch {
       setError("Something went wrong. Please try again.");
@@ -37,6 +62,9 @@ export default function LoginPage() {
       <div className="w-full max-w-sm rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
         <h1 className="text-xl font-bold mb-1">Campus Delivery</h1>
         <p className="text-sm text-slate-500 dark:text-slate-400 mb-6">Sign in with your Supabase account (same email as Sign up).</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400 mb-6">
+          Need a role-specific login? Use <a href="/partner/login" className="text-slate-900 dark:text-slate-100 font-medium hover:underline">Partner sign in</a> or <a href="/admin/login" className="text-slate-900 dark:text-slate-100 font-medium hover:underline">Admin sign in</a>.
+        </p>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-sm font-medium mb-1">Email</label>
